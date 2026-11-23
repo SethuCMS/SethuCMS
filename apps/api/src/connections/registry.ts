@@ -647,9 +647,14 @@ export class ConnectionRegistry {
     mode: ConnectionMode,
     seed = true,
   ): Promise<Live> {
-    const host = kind.networkHost(config);
-    if (host) {
-      await this.deps.networkGuard.assertAllowed(host);
+    const srv = kind.networkSrv?.(config);
+    if (srv) {
+      await this.deps.networkGuard.assertSrvAllowed(srv.host, srv.service);
+    } else {
+      const host = kind.networkHost(config);
+      if (host) {
+        await this.deps.networkGuard.assertAllowed(host);
+      }
     }
 
     const adapter = kind.create(config);

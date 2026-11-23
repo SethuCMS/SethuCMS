@@ -36,6 +36,14 @@ export interface AdapterKind {
    * for local adapters.
    */
   networkHost(config: Record<string, unknown>): string | null;
+  /**
+   * For DNS seed list addresses (MongoDB Atlas `mongodb+srv`): the name and the
+   * SRV service to look up, so the guard vets the servers the name points to.
+   * When this returns a value, `networkHost` is not used.
+   */
+  networkSrv?(
+    config: Record<string, unknown>,
+  ): { host: string; service: string } | null;
   /** Records to insert right after connecting (demo data). */
   seed?: Record<string, Array<Record<string, unknown>>>;
   /** Whether `seed` applies for these settings. */
@@ -143,6 +151,11 @@ export function builtInAdapters(
       label: 'MongoDB',
       create: () => new MongoAdapter(),
       networkHost: requireHost,
+      // Atlas +srv names have no address of their own, only SRV records.
+      networkSrv: (config) =>
+        config['srv'] === true
+          ? { host: requireHost(config), service: '_mongodb._tcp' }
+          : null,
     },
     grpc: {
       label: 'External adapter (gRPC)',

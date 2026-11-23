@@ -10,7 +10,7 @@
  * The cloud metadata addresses stay blocked even when private networks are
  * allowed.
  */
-import { lookup } from 'node:dns/promises';
+import { lookup, resolveSrv } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { errors } from '@sethucms/core';
 
@@ -23,7 +23,13 @@ export interface NetworkGuardOptions {
   allowPrivateNetworks: boolean;
   /** Replace DNS, for tests. */
   resolve?: (host: string) => Promise<string[]>;
+  /** Replace SRV lookups, for tests. Returns the target host names. */
+  resolveSrv?: (name: string) => Promise<string[]>;
 }
+
+// A +srv name lists the real servers. Atlas lists 3; the cap stops a
+// hostile record from making the gateway resolve thousands of names.
+const MAX_SRV_TARGETS = 20;
 
 /** Split a dotted-quad into octets; null if not valid IPv4. */
 function parseIPv4(address: string): number[] | null {
@@ -80,12 +86,48 @@ function isPrivate(address: string): boolean {
  */
 export class NetworkGuard {
   private readonly resolve: (host: string) => Promise<string[]>;
+  private readonly resolveSrvTargets: (name: string) => Promise<string[]>;
 
   constructor(private readonly options: NetworkGuardOptions) {
     this.resolve =
       options.resolve ??
       (async (host) =>
         (await lookup(host, { all: true })).map((entry) => entry.address));
+    this.resolveSrvTargets =
+      options.resolveSrv ??
+      (async (name) => (await resolveSrv(name)).map((record) => record.name));
+  }
+
+  /**
+   * Vet a DNS seed list name, such as a MongoDB Atlas `mongodb+srv` host.
+   *
+   * Such a name usually has no address of its own (so `assertAllowed` would
+   * say it cannot be resolved). It has SRV records naming the real servers
+   * instead, and the driver connects to those. So we look up the SRV records
+   * and vet every server they name, with the same rules as any other host.
+   *
+   * @param host The name the user typed, for example cluster0.ab12c.mongodb.net
+   * @param service The SRV service prefix, for example "_mongodb._tcp"
+   */
+  async assertSrvAllowed(host: string, service: string): Promise<void> {
+    if (isIP(host)) {
+      throw errors.validation('A +srv address must be a host name, not an IP address');
+    }
+    let targets: string[];
+    try {
+      targets = await this.resolveSrvTargets(`${service}.${host}`);
+    } catch {
+      throw errors.validation('The database host name could not be resolved');
+    }
+    if (targets.length === 0) {
+      throw errors.validation('The database host name could not be resolved');
+    }
+    if (targets.length > MAX_SRV_TARGETS) {
+      throw errors.validation('The database host lists too many servers');
+    }
+    for (const target of targets) {
+      await this.vet(target);
+    }
   }
 
   /** Throws a VALIDATION_FAILED error when the host is not allowed. */
