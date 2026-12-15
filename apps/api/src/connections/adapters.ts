@@ -10,6 +10,7 @@ import { MysqlAdapter } from '@sethucms/adapter-mysql';
 import { SqliteAdapter } from '@sethucms/adapter-sqlite';
 import { MongoAdapter } from '@sethucms/adapter-mongodb';
 import { FirestoreAdapter } from '@sethucms/adapter-firestore';
+import { BigQueryAdapter } from '@sethucms/adapter-bigquery';
 import type { Adapter } from '@sethucms/adapter-sdk';
 import { GrpcAdapter, parseAddress } from '@sethucms/adapter-sdk/grpc';
 import {
@@ -181,6 +182,13 @@ export function builtInAdapters(
         }
         return 'firestore.googleapis.com';
       },
+    },
+    bigquery: {
+      label: 'BigQuery',
+      // Read-only whatever the connection says; every query is priced first (see the adapter).
+      create: () => new BigQueryAdapter(),
+      // Sign-in goes to oauth2.googleapis.com as well; only the API host is vetted here.
+      networkHost: () => 'bigquery.googleapis.com',
     },
   };
 }

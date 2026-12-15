@@ -16,6 +16,7 @@
     "@sethucms/adapter-memory": "link:../../../sethucms-adapters/packages/memory",
     "@sethucms/adapter-mongodb": "link:../../../sethucms-adapters/packages/mongodb",
     "@sethucms/adapter-mysql": "link:../../../sethucms-adapters/packages/mysql",
+    "@sethucms/adapter-bigquery": "link:../../../sethucms-adapters/packages/bigquery",
     "@sethucms/adapter-firestore": "link:../../../sethucms-adapters/packages/firestore",
     "@sethucms/adapter-postgres": "link:../../../sethucms-adapters/packages/postgres",
     "@sethucms/adapter-sqlite": "link:../../../sethucms-adapters/packages/sqlite",
