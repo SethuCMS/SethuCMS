@@ -22,6 +22,8 @@ export class FakeStateFirestore implements FirestoreLike {
   /** Make the next N batch commits fail, to test failed writes. */
   failBatches = 0;
   batchCommits = 0;
+  /** Document reads outside transactions, to check a request did no state read. */
+  reads = 0;
   private lock: Promise<unknown> = Promise.resolve();
 
   private table(name: string): Map<string, any> {
@@ -49,7 +51,10 @@ export class FakeStateFirestore implements FirestoreLike {
     return {
       id,
       collection: name,
-      get: async () => this.snapshot(name, id),
+      get: async () => {
+        this.reads += 1;
+        return this.snapshot(name, id);
+      },
       set: async (value: any) => {
         this.table(name).set(id, structuredClone(value));
       },

@@ -51,6 +51,22 @@ const closeAll = (all: TestGateway[]): Promise<unknown> =>
   Promise.all(all.map((t) => t.close()));
 
 describe('serverless gateway: many instances, one Firestore state', () => {
+  it('the liveness check reads no state, other requests still refresh it', async () => {
+    const { fake, all } = await instances(1);
+    const [a] = all as [TestGateway];
+    try {
+      const before = fake.reads;
+      const health = await a.call('GET', '/v1/health');
+      assert.equal(health.status, 200);
+      assert.equal(fake.reads, before, 'health made no Firestore read');
+      const ready = await a.call('GET', '/v1/ready');
+      assert.equal(ready.status, 200);
+      assert.ok(fake.reads > before, 'ready still refreshes the state');
+    } finally {
+      await closeAll(all);
+    }
+  });
+
   it('a token made on one instance works on another, and revoking it stops it on both', async () => {
     const { all } = await instances(2);
     const [a, b] = all as [TestGateway, TestGateway];

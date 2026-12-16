@@ -499,7 +499,12 @@ async function assemble(
 
       // Serverless: pick up changes other instances saved, before anything
       // reads the state (one cheap read at most every statePollMs).
-      await store.fresh?.();
+      // The liveness check reads no saved state, so it skips this read: a
+      // health probe stays fast and cannot fail because Firestore is slow.
+      // (/v1/ready still reads state and so still does the refresh.)
+      if (!(req.method === 'GET' && url.pathname === '/v1/health')) {
+        await store.fresh?.();
+      }
 
       // CORS runs before routing so even errors carry the headers a browser
       // needs.
