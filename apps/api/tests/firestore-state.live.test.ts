@@ -1,6 +1,7 @@
 // The gateway's Firestore state against the REAL Firestore driver talking to
 // the emulator (or a real project). Skipped unless this is set:
 //   SETHUCMS_TEST_FIRESTORE_EMULATOR   host:port, for example 127.0.0.1:8080
+// Set SETHUCMS_TEST_FIRESTORE_REST=1 to use the REST client instead of the gRPC driver.
 // Everything uses a random collection prefix, so runs do not meet.
 
 import assert from 'node:assert/strict';
@@ -26,6 +27,7 @@ const connect = async (): Promise<FirestoreLike> => {
   const fs = await openFirestore({
     projectId: 'demo-sethucms',
     emulatorHost: emulatorHost as string,
+    ...(process.env['SETHUCMS_TEST_FIRESTORE_REST'] ? { rest: true } : {}),
   });
   clients.push(fs);
   return fs;

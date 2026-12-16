@@ -229,6 +229,7 @@ async function assemble(
 
   const networkGuard = new NetworkGuard({
     allowPrivateNetworks: config.allowPrivateNetworks,
+    ...(config.dnsOverHttps ? { dnsOverHttps: true } : {}),
     ...(options.resolveHost ? { resolve: options.resolveHost } : {}),
   });
   const registry = new ConnectionRegistry({
@@ -243,6 +244,7 @@ async function assemble(
         sqliteDir: config.sqliteDir,
         // Production requires encrypted connections to customer databases.
         requireTls: config.production,
+        connectPerQuery: config.connectPerQuery,
       }),
       ...options.adapters,
     },

@@ -59,6 +59,7 @@ const worker = new DeliveryWorker({
   vault: new Vault(secrets.vaultKey),
   guard: new NetworkGuard({
     allowPrivateNetworks: config.allowPrivateNetworks,
+    ...(config.dnsOverHttps ? { dnsOverHttps: true } : {}),
   }),
   logger,
   results: metrics.counter(

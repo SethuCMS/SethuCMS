@@ -5,7 +5,7 @@
  * from the sethucms-adapters repository (or your own package).
  */
 import { MemoryAdapter } from '@sethucms/adapter-memory';
-import { PostgresAdapter } from '@sethucms/adapter-postgres';
+import { PostgresAdapter, createPgClientPerQuery } from '@sethucms/adapter-postgres';
 import { MysqlAdapter } from '@sethucms/adapter-mysql';
 import { SqliteAdapter } from '@sethucms/adapter-sqlite';
 import { MongoAdapter } from '@sethucms/adapter-mongodb';
@@ -98,6 +98,12 @@ export interface BuiltInOptions {
    * (set in production).
    */
   requireTls?: boolean | undefined;
+  /**
+   * Open a new database connection for each statement and close it after,
+   * instead of keeping a pool. For hosts that cannot keep a connection between
+   * requests (Cloudflare Workers). Applies to PostgreSQL.
+   */
+  connectPerQuery?: boolean | undefined;
 }
 
 /** Read `config.host`; used by network databases for the SSRF check. */
@@ -131,7 +137,10 @@ export function builtInAdapters(
     },
     postgres: {
       label: 'PostgreSQL',
-      create: () => new PostgresAdapter(),
+      create: () =>
+        new PostgresAdapter(
+          options.connectPerQuery ? { clientFactory: createPgClientPerQuery } : {},
+        ),
       networkHost: requireHost,
     },
     mysql: {

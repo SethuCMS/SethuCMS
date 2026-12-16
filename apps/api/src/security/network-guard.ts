@@ -10,9 +10,9 @@
  * The cloud metadata addresses stay blocked even when private networks are
  * allowed.
  */
-import { lookup, resolveSrv } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { errors } from '@sethucms/core';
+import { dohResolve, dohResolveSrv } from './dns-over-https.js';
 
 /** Settings for {@link NetworkGuard}. */
 export interface NetworkGuardOptions {
@@ -21,6 +21,12 @@ export interface NetworkGuardOptions {
    * network).
    */
   allowPrivateNetworks: boolean;
+  /**
+   * Resolve names with DNS over HTTPS instead of the system resolver, for
+   * hosts that have none (Cloudflare Workers). The same rules apply to the
+   * answers.
+   */
+  dnsOverHttps?: boolean;
   /** Replace DNS, for tests. */
   resolve?: (host: string) => Promise<string[]>;
   /** Replace SRV lookups, for tests. Returns the target host names. */
@@ -40,8 +46,35 @@ function parseIPv4(address: string): number[] | null {
     : null;
 }
 
+/**
+ * The IPv4 address inside an IPv4-mapped IPv6 address, in either spelling
+ * ("::ffff:10.0.0.1" or "::ffff:a00:1"), or null.
+ */
+function mappedIPv4(address: string): string | null {
+  const lower = address.toLowerCase();
+  if (!lower.startsWith('::ffff:')) {
+    return null;
+  }
+  const rest = lower.slice(7);
+  if (parseIPv4(rest)) {
+    return rest;
+  }
+  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
+  if (!hex) {
+    return null;
+  }
+  const high = parseInt(hex[1] as string, 16);
+  const low = parseInt(hex[2] as string, 16);
+  return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+}
+
 /** Addresses nobody should reach through the gateway, ever. */
 function isAlwaysBlocked(address: string): boolean {
+  const mapped = mappedIPv4(address);
+  if (mapped) {
+    // Judged as the IPv4 inside, so it cannot hide the metadata address.
+    return isAlwaysBlocked(mapped);
+  }
   const v4 = parseIPv4(address);
   if (v4) {
     // Compare octets, not strings: "169.254.x.x" must not be spoofable.
@@ -68,8 +101,9 @@ function isPrivate(address: string): boolean {
   const lower = address.toLowerCase();
   // IPv4-mapped IPv6 (::ffff:10.0.0.1) must be judged as the IPv4 inside,
   // otherwise it would slip past the private-range check.
-  if (lower.startsWith('::ffff:')) {
-    return isPrivate(lower.slice(7)) || isAlwaysBlocked(lower.slice(7));
+  const mapped = mappedIPv4(lower);
+  if (mapped) {
+    return isPrivate(mapped) || isAlwaysBlocked(mapped);
   }
   return (
     lower === '::1' ||
@@ -89,13 +123,24 @@ export class NetworkGuard {
   private readonly resolveSrvTargets: (name: string) => Promise<string[]>;
 
   constructor(private readonly options: NetworkGuardOptions) {
+    // The system resolver is loaded only when it is used, so a build for a
+    // host without node:dns never needs it.
+    const dns = async (): Promise<typeof import('node:dns/promises')> =>
+      import('node:dns/promises');
     this.resolve =
       options.resolve ??
-      (async (host) =>
-        (await lookup(host, { all: true })).map((entry) => entry.address));
+      (options.dnsOverHttps
+        ? (host) => dohResolve(host)
+        : async (host) =>
+            (await (await dns()).lookup(host, { all: true })).map(
+              (entry) => entry.address,
+            ));
     this.resolveSrvTargets =
       options.resolveSrv ??
-      (async (name) => (await resolveSrv(name)).map((record) => record.name));
+      (options.dnsOverHttps
+        ? (name) => dohResolveSrv(name)
+        : async (name) =>
+            (await (await dns()).resolveSrv(name)).map((record) => record.name));
   }
 
   /**

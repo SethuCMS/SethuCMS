@@ -22,6 +22,7 @@
  *    against an in-memory fake and the real driver is loaded only when used.
  */
 export * from './firestore-client.js';
+export * from './firestore-rest.js';
 export * from './firestore-state.js';
 export * from './firestore-shared.js';
 export * from './firestore-audit.js';

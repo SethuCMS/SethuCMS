@@ -41,6 +41,16 @@ export interface GatewayConfig {
    * network or laptop).
    */
   allowPrivateNetworks: boolean;
+  /**
+   * Look up database host names over HTTPS (DNS over HTTPS) instead of with
+   * the system resolver. For hosts that have none, such as Cloudflare Workers.
+   */
+  dnsOverHttps?: boolean;
+  /**
+   * Open a database connection per statement instead of keeping a pool. For
+   * hosts that cannot keep a connection between requests (Cloudflare Workers).
+   */
+  connectPerQuery?: boolean;
   /** Believe X-Forwarded-For. Only turn on behind a proxy you control. */
   trustProxy: boolean;
   /** Folder with the built admin app. When set, the gateway serves it. */
@@ -199,6 +209,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv): GatewayConfig {
       env['SETHUCMS_ALLOW_PRIVATE_NETWORKS'],
       !production,
     ),
+    ...(flag(env['SETHUCMS_DNS_OVER_HTTPS'], false) ? { dnsOverHttps: true } : {}),
+    ...(flag(env['SETHUCMS_CONNECT_PER_QUERY'], false) ? { connectPerQuery: true } : {}),
     // Off by default: trusting X-Forwarded-For without a proxy lets clients
     // fake their IP and dodge rate limits.
     trustProxy: flag(env['SETHUCMS_TRUST_PROXY'], false),
@@ -312,10 +324,13 @@ function firestoreState(env: NodeJS.ProcessEnv): {
   const serverless = flag(env['SETHUCMS_SERVERLESS'], false);
   const credentialsJson = env['SETHUCMS_FIRESTORE_CREDENTIALS_JSON'];
   const emulatorHost = env['SETHUCMS_FIRESTORE_EMULATOR_HOST'];
+  // On hosts that cannot run the gRPC driver (Cloudflare Workers).
+  const rest = flag(env['SETHUCMS_FIRESTORE_REST'], false);
   return {
     firestore: {
       projectId,
       prefix,
+      ...(rest ? { rest: true } : {}),
       ...(credentialsJson ? { credentialsJson } : {}),
       ...(emulatorHost ? { emulatorHost } : {}),
     },

@@ -62,6 +62,11 @@ export interface FirestoreSettings {
   credentialsJson?: string;
   /** host:port of the local Firestore emulator (development only). */
   emulatorHost?: string;
+  /**
+   * Use Firestore's REST API instead of the gRPC driver. Needed where the
+   * driver cannot run, such as Cloudflare Workers. Off by default.
+   */
+  rest?: boolean;
 }
 
 /** The collection-name prefix, validated. */
@@ -85,6 +90,11 @@ export function firestorePrefix(settings: { prefix?: string }): string {
 export async function openFirestore(
   settings: FirestoreSettings,
 ): Promise<FirestoreLike> {
+  if (settings.rest) {
+    // Loaded here so the Node driver path never pulls it in, and the other way round.
+    const { openFirestoreRest } = await import('./firestore-rest.js');
+    return openFirestoreRest(settings);
+  }
   let credentials: { client_email: string; private_key: string } | undefined;
   if (settings.credentialsJson) {
     try {
